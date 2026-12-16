@@ -59,7 +59,10 @@ function deploy() {
   git pull origin "$main_branch" >> "$file_log" 2>&1
 
   print_info "Step 3 -> pnpm version"
-  pnpm version "$version" >> "$file_log" 2>&1
+  if ! pnpm version "$version" >> "$file_log" 2>&1; then
+    print_error "pnpm version failed, nothing has been pushed (see deploy/deploy.log)"
+    finish_script 1
+  fi
   tag=$(git describe --tags --exact-match HEAD)
 
   print_info "Step 4 -> edit changelog"
@@ -104,6 +107,14 @@ function ensure_correct_branch() {
   if [[ "$branch" != "$main_branch" ]]; then
     print_error "Current branch must be $main_branch";
     finish_script 1;
+  fi
+}
+
+function ensure_clean_worktree() {
+  if [[ -n "$(git status --porcelain)" ]]; then
+    print_error "Working tree is not clean, commit or stash your changes (untracked files included):"
+    git status --short
+    finish_script 1
   fi
 }
 
@@ -160,6 +171,7 @@ function main() {
   done
 
   ensure_correct_branch
+  ensure_clean_worktree
   ensure_parameter "$parameter_counter" "$version"
 
   print_info "You go to deploy $version in production, is correct? (Intro to continue)" && read -r
